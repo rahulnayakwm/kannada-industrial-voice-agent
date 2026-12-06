@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure token contract cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>Secure token contract</h1>
+    <div class="card">
+      <h2>Safe sequence</h2>
+      <ol>
+        <li>Browser authenticates to the backend.</li>
+        <li>Backend compares the request credential safely.</li>
+        <li>Backend mints a short-lived, constrained Live token.</li>
+        <li>Browser connects directly with that token.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Contract tests</h2>
+      <p>Authorized → 200, token, expiry. Denied → 401, no token. Minting failure → explicit 5xx.</p>
+    </div>
+    <div class="card">
+      <h2>Never expose</h2>
+      <p>The long-lived Gemini key, environment variables, or backend SDK credentials.</p>
+    </div>
+  </main>
+</body>
+</html>

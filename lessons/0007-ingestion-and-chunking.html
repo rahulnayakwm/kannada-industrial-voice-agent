@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 7: Ingestion and chunking</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 07 · Kannada industrial voice agent</p>
+    <h1>Make source documents searchable without losing their meaning</h1>
+    <p class="lead">
+      RAG quality begins before embeddings. Ingestion decides what evidence
+      exists, how it is grouped, and whether it can be traced back to a source.
+    </p>
+
+    <section class="card">
+      <h2>The ingestion pipeline</h2>
+      <pre><code>source file or ticket
+  → extract text, tables, and images
+  → normalize headings and whitespace
+  → split into meaning-preserving chunks
+  → attach metadata and source location
+  → index once using a stable chunk ID</code></pre>
+      <p>
+        Ingestion is usually an offline operation. Do not parse and index the
+        whole manual during a worker's live conversation.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Chunk boundaries</h2>
+      <p>Prefer boundaries that preserve a complete troubleshooting unit:</p>
+      <ul>
+        <li>Keep an error code with its meaning and first checks.</li>
+        <li>Keep a warning with the procedure it qualifies.</li>
+        <li>Keep a table row with its column headings.</li>
+        <li>Keep a ticket's symptom, diagnosis, and resolution connected.</li>
+      </ul>
+      <p>
+        A fixed character count is only a starting point. Test whether a
+        worker's question can be answered from one or a few retrieved chunks.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Metadata makes evidence useful</h2>
+      <pre><code>{
+  "chunk_id": "cg-manual-v1-p24-c03",
+  "source_type": "manual",
+  "source_name": "CG machine manual",
+  "machine_model": "CG",
+  "component": "rejection conveyor",
+  "error_code": null,
+  "page": 24,
+  "section": "Common troubleshooting steps",
+  "text": "Check sensor alignment before adjusting sensitivity..."
+}</code></pre>
+      <p>
+        Stable IDs prevent duplicate indexing and let the final answer cite the
+        exact source passage.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Idempotent ingestion pseudocode</h2>
+      <pre><code>def ingest_document(document):
+    source_hash = hash(document.bytes)
+
+    if index.has_source(source_hash):
+        return "already indexed"
+
+    sections = extract_sections(document)
+    chunks = split_by_meaning(sections)
+
+    for number, chunk in enumerate(chunks):
+        record = make_chunk_record(
+            id=stable_id(source_hash, number),
+            text=chunk.text,
+            metadata=chunk.metadata
+        )
+        index.upsert(record)
+
+    return "indexed"</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>
+        Which chunk is safest for the question “What should I inspect first for
+        CG output rejection?”
+      </p>
+      <div id="quiz">
+        <button data-answer="wrong">A paragraph containing only the sentence “Adjust sensitivity.”</button>
+        <button data-answer="correct">A troubleshooting section containing the symptom, first inspection, warning, and source location</button>
+        <button data-answer="wrong">A ticket resolution with no machine model or component</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Code exercise</h2>
+      <p>
+        Write pseudocode for <code>makeChunkRecord(source, section, chunk)</code>
+        that returns:
+      </p>
+      <ol>
+        <li>A stable chunk ID.</li>
+        <li>The chunk text.</li>
+        <li>At least four useful metadata fields.</li>
+        <li>A source location that a worker or support engineer can follow.</li>
+      </ol>
+      <p>
+        Then add one guard that prevents the same source from being indexed
+        twice.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/file-search">Gemini File Search</a>.
+      It documents automatic indexing, configurable chunking, citations, and
+      source limitations.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: the chunk preserves enough context to act safely and cite the source."
+          : "Try again: isolated instructions or uncited tickets can lose the conditions around the advice.";
+      });
+    });
+  </script>
+</body>
+</html>

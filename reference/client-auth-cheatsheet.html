@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client authentication cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>Client authentication cheatsheet</h1>
+    <div class="card">
+      <h2>Safe sequence</h2>
+      <ol>
+        <li>Browser authenticates to your backend.</li>
+        <li>Backend authorizes the user.</li>
+        <li>Backend creates a short-lived constrained Live token.</li>
+        <li>Browser connects directly to Gemini with that token.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Never do this</h2>
+      <p>Do not embed a long-lived Gemini API key in browser JavaScript or mobile application code.</p>
+    </div>
+    <div class="card">
+      <h2>Ownership</h2>
+      <p>Client owns media and playback. Backend owns credentials and retrieval. Live owns conversation state.</p>
+    </div>
+  </main>
+</body>
+</html>

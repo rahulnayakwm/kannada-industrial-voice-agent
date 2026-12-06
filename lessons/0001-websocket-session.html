@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 1: The realtime session</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 01 · Kannada industrial voice agent</p>
+    <h1>Think in sessions, not requests</h1>
+    <p class="lead">
+      Your voice agent is not a sequence of “send one request, receive one
+      answer” calls. It is a long-lived conversation carried over a WebSocket.
+    </p>
+
+    <section class="card">
+      <h2>The mental model</h2>
+      <p>
+        HTTP usually looks like <strong>request → response</strong>. A
+        WebSocket starts with a connection, then lets both sides send messages
+        whenever events occur:
+      </p>
+      <pre><code>client ── setup ───────────────► Gemini
+client ── audio chunk ─────────► Gemini
+client ◄──────────── audio ───── Gemini
+client ◄──────────── tool call ─ Gemini
+client ── tool response ────────► Gemini
+client ◄──────────── audio ───── Gemini</code></pre>
+      <p>
+        The connection is the <strong>session</strong>. Audio chunks, model
+        audio, interruptions, and tool calls are messages inside that session.
+        The session has state: the model can use the conversation history and
+        the tools you declared during setup.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Apply it to your project</h2>
+      <p>
+        Keep these responsibilities separate:
+      </p>
+      <ul>
+        <li><strong>Client:</strong> capture microphone audio and play model audio.</li>
+        <li><strong>Live session:</strong> maintain the WebSocket and route messages.</li>
+        <li><strong>Knowledge search:</strong> answer a tool call with machine evidence.</li>
+      </ul>
+      <p>
+        A retrieval call is not a new voice session. It is a temporary detour
+        inside the existing Live session.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>Which sequence best describes a grounded troubleshooting answer?</p>
+      <div id="quiz">
+        <button data-answer="wrong">Open HTTP request → get answer → close everything</button>
+        <button data-answer="correct">Keep the Live session → receive a tool call → retrieve evidence → send a tool response</button>
+        <button data-answer="wrong">Upload the manual for every user utterance → restart the session</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>One-minute exercise</h2>
+      <p>
+        Draw your own message sequence for a worker asking in Kannada:
+        “What does error E17 mean?” Include the moment when the model asks your
+        retrieval module for evidence.
+      </p>
+      <p>
+        Then explain it aloud without using the words “API call” or “backend.”
+        If you can describe who sends each message and why, you have the
+        session model.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket">
+        Gemini Live API WebSocket quickstart
+      </a>.
+      Ask follow-up questions whenever a message or lifecycle step is unclear.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: retrieval is a tool interaction inside the existing Live session."
+          : "Try again: do not replace the realtime session just to retrieve evidence.";
+      });
+    });
+  </script>
+</body>
+</html>

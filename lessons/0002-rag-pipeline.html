@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 2: The RAG pipeline</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 02 · Kannada industrial voice agent</p>
+    <h1>RAG is a search pipeline before it is an AI answer</h1>
+    <p class="lead">
+      Retrieval-augmented generation keeps the model's answer tied to evidence
+      from your manuals and support history.
+    </p>
+
+    <section class="card">
+      <h2>The five-step pipeline</h2>
+      <ol>
+        <li><strong>Ingest:</strong> collect manuals, reports, and later other sources.</li>
+        <li><strong>Chunk:</strong> split documents into useful passages while preserving context.</li>
+        <li><strong>Index:</strong> turn passages into searchable representations.</li>
+        <li><strong>Retrieve:</strong> find the passages most relevant to the worker's question.</li>
+        <li><strong>Generate:</strong> give the evidence to the model so it can answer.</li>
+      </ol>
+      <pre><code>manual + ticket report
+        ↓
+  passages with metadata
+        ↓
+ searchable index
+        ↓
+ top relevant evidence
+        ↓
+ grounded Kannada answer</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>Why chunking matters</h2>
+      <p>
+        A whole manual is too large and imprecise as one search result. A tiny
+        sentence may lose the conditions around it. A useful passage usually
+        keeps the procedure, warning, machine model, and error code together.
+      </p>
+      <p>
+        Each passage should carry metadata such as
+        <code>machine_model</code>, <code>component</code>,
+        <code>error_code</code>, <code>source_type</code>, and source page.
+        Metadata lets retrieval narrow the search before semantic similarity
+        does the rest.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval is not generation</h2>
+      <p>
+        Retrieval answers: <strong>“Which evidence is relevant?”</strong>
+        Generation answers: <strong>“How should I explain that evidence?”</strong>
+      </p>
+      <p>
+        If retrieval returns the wrong passage, a fluent model can still produce
+        a confident but unsafe answer. Evaluate retrieval separately from the
+        Kannada voice quality.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>
+        A worker asks: “The conveyor shows E17 on model MX-4. What should I
+        check first?” Which evidence is the best first result?
+      </p>
+      <div id="quiz">
+        <button data-answer="wrong">A general company history page with no machine information</button>
+        <button data-answer="correct">The MX-4 manual passage for E17, including the first inspection step and safety warning</button>
+        <button data-answer="wrong">A random recent ticket from a different machine model</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>One-minute exercise</h2>
+      <p>
+        Take one troubleshooting question from your project. Write down:
+      </p>
+      <ol>
+        <li>What metadata should narrow the search?</li>
+        <li>What passage would count as strong evidence?</li>
+        <li>What should the agent say if no passage matches?</li>
+      </ol>
+      <p>
+        Do not write the final answer yet. First describe what the retriever
+        must find.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/file-search">Gemini File Search</a>.
+      Next, explain your exercise answer to test whether the retrieval boundary
+      is clear.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: the best evidence matches both the error and the machine context."
+          : "Try again: relevance includes the machine model, error, procedure, and safety context.";
+      });
+    });
+  </script>
+</body>
+</html>

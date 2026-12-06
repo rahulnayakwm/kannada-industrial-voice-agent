@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 5: Audio streaming and latency</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 05 · Kannada industrial voice agent</p>
+    <h1>Make latency measurable</h1>
+    <p class="lead">
+      A voice agent feels slow when any stage waits silently. Stream small
+      chunks, tune turn detection, and timestamp every handoff.
+    </p>
+
+    <section class="card">
+      <h2>Audio contract</h2>
+      <ul>
+        <li><strong>Input:</strong> raw 16-bit PCM, little-endian, usually 16 kHz.</li>
+        <li><strong>Output:</strong> raw 16-bit PCM, little-endian, usually 24 kHz.</li>
+        <li><strong>Transport:</strong> send audio incrementally, not as one recording after the worker finishes.</li>
+      </ul>
+      <pre><code>microphone
+  → PCM chunk
+  → WebSocket
+  → Live model
+  → PCM output chunk
+  → audio queue
+  → speaker</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>VAD controls perceived latency</h2>
+      <p>
+        Voice activity detection decides when the worker has finished a turn.
+        If the silence threshold is too long, the answer starts late. If it is
+        too short, a natural Kannada pause can cut the worker off.
+      </p>
+      <pre><code>on_audio_chunk(chunk):
+  send_to_live(chunk)
+
+on_speech_end:
+  mark("speech_end")
+  wait_for_model_or_tool()
+
+on_model_audio(chunk):
+  mark_first_audio_once()
+  audio_queue.append(chunk)
+  audio_player.play_when_ready()</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>Instrument the real path</h2>
+      <pre><code>trace = {
+  speech_end: now(),
+  tool_call: null,
+  retrieval_done: null,
+  function_response_sent: null,
+  first_audio_received: null,
+  first_audio_played: null
+}</code></pre>
+      <p>
+        Calculate each interval instead of guessing:
+      </p>
+      <ul>
+        <li><code>speech_end → tool_call</code>: model turn detection and decision time.</li>
+        <li><code>tool_call → retrieval_done</code>: knowledge search latency.</li>
+        <li><code>function_response_sent → first_audio_received</code>: grounded generation latency.</li>
+        <li><code>first_audio_received → first_audio_played</code>: client buffering latency.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>
+        Which change most directly reduces the delay caused by a long
+        end-of-speech wait?
+      </p>
+      <div id="quiz">
+        <button data-answer="wrong">Increase the number of retrieved manual pages</button>
+        <button data-answer="correct">Tune the VAD silence duration and measure the tradeoff</button>
+        <button data-answer="wrong">Create a new File Search store for every question</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Code exercise</h2>
+      <p>
+        Write pseudocode for a <code>LatencyTrace</code> object with:
+      </p>
+      <ol>
+        <li>A method to record a named timestamp.</li>
+        <li>A method to calculate the duration between two events.</li>
+        <li>A log line that prints the four intervals above after the answer starts playing.</li>
+      </ol>
+      <p>
+        Use a monotonic clock such as <code>performance.now()</code>, not wall
+        clock time, for elapsed durations.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-guide">
+        Gemini Live API capabilities
+      </a>.
+      It documents PCM formats, VAD, interruptions, and latency-relevant
+      silence-duration guidance.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: VAD directly controls when the system decides the worker's turn has ended."
+          : "Try again: first identify whether the delay is VAD, retrieval, generation, or playback.";
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebSocket message loop cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>WebSocket message loop cheatsheet</h1>
+    <div class="card">
+      <h2>Dispatch table</h2>
+      <ul>
+        <li><code>audio</code> → send bytes to the audio player.</li>
+        <li><code>tool_call</code> → run retrieval, then send a correlated function response.</li>
+        <li><code>interrupted</code> → clear queued playback.</li>
+        <li><code>session_ending</code> → resume or close gracefully.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Correlation rule</h2>
+      <p>
+        Preserve the tool-call ID from the Live message and return it with the
+        function response. Otherwise concurrent calls can be misrouted.
+      </p>
+    </div>
+    <div class="card">
+      <h2>Exercise template</h2>
+      <pre><code>handleIncomingMessage(message):
+  if ...
+  else if ...
+  else if ...
+  else if ...</code></pre>
+    </div>
+  </main>
+</body>
+</html>

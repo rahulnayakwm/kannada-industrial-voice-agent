@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebSocket session cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>WebSocket session cheatsheet</h1>
+    <div class="card">
+      <h2>HTTP vs WebSocket</h2>
+      <p><strong>HTTP:</strong> request → response.</p>
+      <p><strong>WebSocket:</strong> connect once → exchange messages in both directions.</p>
+    </div>
+    <div class="card">
+      <h2>Voice-agent message types</h2>
+      <ul>
+        <li><strong>Setup:</strong> model, modalities, instructions, tools.</li>
+        <li><strong>Realtime input:</strong> small microphone audio chunks.</li>
+        <li><strong>Model content:</strong> streamed audio, text, or transcription.</li>
+        <li><strong>Tool call:</strong> model requests machine evidence.</li>
+        <li><strong>Tool response:</strong> application returns compact evidence.</li>
+        <li><strong>Interruption:</strong> stop queued playback when the worker speaks.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Design rule</h2>
+      <p>
+        A retrieval operation is a message exchange inside the Live session,
+        not a replacement for the session.
+      </p>
+    </div>
+  </main>
+</body>
+</html>

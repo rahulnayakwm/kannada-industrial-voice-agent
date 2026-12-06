@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 6: Client architecture and authentication</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 06 · Kannada industrial voice agent</p>
+    <h1>Keep the key server-side, stream the media directly</h1>
+    <p class="lead">
+      The browser needs realtime performance, but it must never receive your
+      long-lived Gemini API key.
+    </p>
+
+    <section class="card">
+      <h2>The recommended split</h2>
+      <pre><code>browser
+  │ 1. request a Live session token
+  ▼
+your backend
+  │ 2. create short-lived ephemeral token using protected key
+  ▼
+browser
+  │ 3. connect directly to Gemini Live with ephemeral token
+  ▼
+Gemini Live API</code></pre>
+      <p>
+        The backend issues credentials and can constrain the Live configuration.
+        The browser owns microphone capture, playback, and the direct realtime
+        connection. Your retrieval tool can remain server-side.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Why not put the API key in JavaScript?</h2>
+      <p>
+        Browser code is visible to the user. A long-lived key embedded in it
+        can be copied and abused. An ephemeral token is short-lived and can be
+        restricted to a Live configuration.
+      </p>
+      <p>
+        This is a security seam, not just a deployment detail:
+      </p>
+      <ul>
+        <li><strong>Browser:</strong> realtime media and user interaction.</li>
+        <li><strong>Backend:</strong> protected credentials, token issuance, and retrieval.</li>
+        <li><strong>Gemini:</strong> Live conversation and model tool calls.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Authentication pseudocode</h2>
+      <pre><code># Backend
+def create_live_token(user):
+    authorize(user)
+    token = gemini.auth_tokens.create(
+        uses=1,
+        expire_time=short_expiry,
+        new_session_expire_time=short_start_window,
+        live_connect_constraints={
+            "model": LIVE_MODEL,
+            "config": SAFE_LIVE_CONFIG
+        }
+    )
+    return token
+
+# Browser
+token = await fetch("/live-token")
+socket = connect_to_live(token.access_token)</code></pre>
+      <p>
+        The exact SDK names may change. The security sequence is the important
+        part: authorize, mint briefly, constrain, then connect.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>Where should the long-lived Gemini API key live?</p>
+      <div id="quiz">
+        <button data-answer="wrong">Inside the browser bundle so the Live socket can use it</button>
+        <button data-answer="correct">Only on the protected backend that creates ephemeral tokens</button>
+        <button data-answer="wrong">Inside the manual metadata sent to the model</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Code exercise</h2>
+      <p>
+        Write pseudocode for <code>startSecureLiveSession(user)</code> that:
+      </p>
+      <ol>
+        <li>Asks your backend for a token.</li>
+        <li>Rejects the session if the backend denies access.</li>
+        <li>Opens the Live WebSocket without sending a long-lived API key.</li>
+        <li>Starts microphone capture only after the socket is ready.</li>
+      </ol>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens">
+        Gemini Live API ephemeral tokens
+      </a>.
+      It documents the short-lived-token flow and client-to-server performance
+      tradeoff.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: the protected backend mints short-lived client credentials."
+          : "Try again: anything shipped to the browser can be inspected.";
+      });
+    });
+  </script>
+</body>
+</html>

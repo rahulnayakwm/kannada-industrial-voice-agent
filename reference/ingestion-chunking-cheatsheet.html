@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingestion and chunking cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>Ingestion and chunking cheatsheet</h1>
+    <div class="card">
+      <h2>Pipeline</h2>
+      <p>Extract → normalize → split by meaning → attach metadata → index with stable IDs.</p>
+    </div>
+    <div class="card">
+      <h2>Chunk checklist</h2>
+      <ul>
+        <li>Preserves the symptom and procedure.</li>
+        <li>Includes warnings and conditions.</li>
+        <li>Keeps table headings with values.</li>
+        <li>Has source page, section, or ticket identity.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Operational rule</h2>
+      <p>Ingest offline and make the operation idempotent. Never rebuild a corpus during a live worker turn.</p>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 8: Secure token contracts</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 08 · Kannada industrial voice agent</p>
+    <h1>Design a secure Live-token boundary</h1>
+    <p class="lead">
+      A browser can own realtime media without owning a long-lived Gemini
+      credential. The trick is a small authenticated HTTP contract.
+    </p>
+
+    <section class="card">
+      <h2>One request, two trust zones</h2>
+      <pre><code>browser
+  │ X-Session-Token
+  ▼
+FastAPI /api/live/token
+  │ compare authorization
+  │ mint constrained, short-lived token with server key
+  ▼
+browser → Gemini Live WebSocket</code></pre>
+      <p>
+        The browser receives only the short-lived token and its expiry. The
+        long-lived Gemini key stays in the backend environment. This follows
+        the official <a href="https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens">ephemeral-token pattern</a>.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>What the HTTP seam promises</h2>
+      <ul>
+        <li><strong>Authorized request:</strong> 200 with token and expiry.</li>
+        <li><strong>Missing or invalid authorization:</strong> 401 and no token.</li>
+        <li><strong>Backend minting failure:</strong> explicit 502, not a fake success.</li>
+        <li><strong>Response boundary:</strong> never include the backend key.</li>
+      </ul>
+      <p>
+        This is the public behavior to test. It does not require a real Gemini
+        network call; a fake token issuer can stand behind the same boundary.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>TDD: choose the seam before the code</h2>
+      <ol>
+        <li>Write the contract test for one authorized request.</li>
+        <li>Run it red: the endpoint does not exist yet.</li>
+        <li>Implement only enough FastAPI code to make it green.</li>
+        <li>Add the denied-request case, then implement the smallest fix.</li>
+      </ol>
+      <p>
+        Test observable HTTP behavior, not private helpers, SDK call counts, or
+        exact prompt text. A refactor should not break a behavior test.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>Which value is safe for browser JavaScript to receive?</p>
+      <div id="quiz">
+        <button data-answer="wrong">The long-lived Gemini API key</button>
+        <button data-answer="correct">A short-lived constrained Live token</button>
+        <button data-answer="wrong">The backend environment file contents</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Your turn</h2>
+      <p>
+        Sketch the three assertions for an authorized-token contract test:
+        status, response shape, and credential non-disclosure. Then sketch the
+        two assertions for a denied request.
+      </p>
+      <p>
+        Review <a href="../reference/client-auth-cheatsheet.html">the client-auth cheatsheet</a>
+        and <a href="0006-client-auth-and-architecture.html">Lesson 6</a> when
+        checking your answer. Ask a follow-up question if any boundary feels
+        unclear.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens">
+        Gemini Live API ephemeral tokens
+      </a>.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: the backend can limit and expire this credential."
+          : "Try again: anything long-lived shipped to the browser can be copied.";
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kannada Industrial Voice Agent</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { background: #101827; color: #eef4f7; margin: 0; }
+    main { margin: 0 auto; max-width: 760px; padding: 48px 20px; }
+    .card { background: #192437; border: 1px solid #30445e; border-radius: 16px; padding: 24px; }
+    button { background: #26a269; border: 0; border-radius: 10px; color: white; cursor: pointer; font-size: 1rem; padding: 12px 18px; }
+    button:disabled { cursor: wait; opacity: .6; }
+    #status { color: #9fb3c8; }
+    .source { border-left: 3px solid #26a269; margin-top: 20px; padding-left: 14px; }
+    code { color: #a7e8c9; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>FOOD-FACTORY MAINTENANCE · PROTOTYPE</p>
+    <h1>Kannada Industrial Voice Agent</h1>
+    <div class="card">
+      <p>Ask a troubleshooting question about the selected machine.</p>
+      <label>
+        Session access token
+        <input id="session-token" type="password" placeholder="APP_SESSION_TOKEN">
+      </label>
+      <p><button id="connect">Connect to Gemini Live</button></p>
+      <p id="status">Disconnected</p>
+      <p class="source"><strong>Safety:</strong> Manual guidance is authoritative.
+        Ticket summaries are historical evidence and never override the manual.</p>
+    </div>
+  </main>
+  <script>
+    const status = document.querySelector("#status");
+    const connect = document.querySelector("#connect");
+    const sessionToken = document.querySelector("#session-token");
+
+    connect.addEventListener("click", async () => {
+      connect.disabled = true;
+      status.textContent = "Requesting secure Live token…";
+      try {
+        const response = await fetch("/api/live/token", {
+          method: "POST",
+          headers: { "X-Session-Token": sessionToken.value },
+        });
+        if (!response.ok) throw new Error("Access denied");
+        const { token } = await response.json();
+        status.textContent = "Ephemeral token received. Ready for Live WebSocket.";
+        console.info("Token acquired:", token.slice(0, 12) + "…");
+      } catch (error) {
+        status.textContent = error.message;
+        connect.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search tool interface cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>Search tool interface cheatsheet</h1>
+    <div class="card">
+      <h2>Small interface</h2>
+      <pre><code>search_machine_knowledge(
+  question,
+  machine_model?,
+  component?,
+  error_code?,
+  event_date?
+) → evidence[]</code></pre>
+    </div>
+    <div class="card">
+      <h2>Evidence result</h2>
+      <p>Return compact text, source identity, source location, and a search status.</p>
+      <p>Prefer <code>found</code>, <code>no_match</code>, and <code>ambiguous</code> over silent empty results.</p>
+    </div>
+    <div class="card">
+      <h2>Seam rule</h2>
+      <p>
+        The Live model should not know whether retrieval uses File Search,
+        embeddings, a vector store, or a future message index.
+      </p>
+    </div>
+  </main>
+</body>
+</html>

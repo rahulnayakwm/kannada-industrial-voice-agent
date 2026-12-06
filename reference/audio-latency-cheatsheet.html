@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio and latency cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>Audio and latency cheatsheet</h1>
+    <div class="card">
+      <h2>Formats</h2>
+      <p>Input: raw 16-bit PCM, little-endian, typically 16 kHz.</p>
+      <p>Output: raw 16-bit PCM, little-endian, typically 24 kHz.</p>
+    </div>
+    <div class="card">
+      <h2>Measure these intervals</h2>
+      <ol>
+        <li>Speech end → tool call</li>
+        <li>Tool call → retrieval complete</li>
+        <li>Function response → first audio received</li>
+        <li>First audio received → first audio played</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Rule</h2>
+      <p>Measure first. Change VAD, retrieval, generation, or buffering only after locating the slow interval.</p>
+    </div>
+  </main>
+</body>
+</html>

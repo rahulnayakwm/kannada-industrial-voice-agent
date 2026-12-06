@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG pipeline cheatsheet</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Reference</p>
+    <h1>RAG pipeline cheatsheet</h1>
+    <div class="card">
+      <h2>Pipeline</h2>
+      <p><strong>Ingest</strong> sources → <strong>chunk</strong> passages → <strong>index</strong> them → <strong>retrieve</strong> evidence → <strong>generate</strong> the answer.</p>
+    </div>
+    <div class="card">
+      <h2>Good evidence</h2>
+      <ul>
+        <li>Matches the machine model.</li>
+        <li>Matches the error code or component.</li>
+        <li>Contains the relevant procedure and safety conditions.</li>
+        <li>Has a traceable source page or ticket.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Safety rule</h2>
+      <p>
+        A fluent answer is not proof of correct retrieval. If evidence is
+        missing or contradictory, ask for clarification or escalate.
+      </p>
+    </div>
+  </main>
+</body>
+</html>

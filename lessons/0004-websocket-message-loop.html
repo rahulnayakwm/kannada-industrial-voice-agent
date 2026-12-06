@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 4: The WebSocket message loop</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 04 · Kannada industrial voice agent</p>
+    <h1>Build the message loop before adding RAG</h1>
+    <p class="lead">
+      A realtime voice agent is mostly careful message routing. Start with the
+      loop, then attach retrieval as one message handler.
+    </p>
+
+    <section class="card">
+      <h2>The loop in pseudocode</h2>
+      <pre><code>socket = connect_to_live_api()
+send_setup(socket, model, audio_config, search_tool)
+
+while socket.is_open:
+  message = await socket.receive()
+
+  if message.is_audio:
+    play_audio(message.audio)
+
+  if message.is_tool_call:
+    result = await search_machine_knowledge(message.arguments)
+    socket.send(function_response(message.id, result))
+
+  if message.is_interrupted:
+    audio_player.clear()
+
+  if message.is_session_ending:
+    resume_or_close(socket)</code></pre>
+      <p>
+        The important design move is dispatching by message type. Do not treat
+        every incoming message as model audio.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Three directions of data</h2>
+      <ul>
+        <li><strong>Client → Live:</strong> setup, microphone audio, function responses.</li>
+        <li><strong>Live → client:</strong> streamed audio, tool calls, interruptions, lifecycle events.</li>
+        <li><strong>Application → knowledge source:</strong> the retrieval request triggered by a tool call.</li>
+      </ul>
+      <p>
+        A function call is asynchronous work. The audio loop must remain
+        responsive while retrieval runs, and the result must be correlated with
+        the correct call ID.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>A small typed shape</h2>
+      <pre><code>type ToolCall = {
+  id: string;
+  name: "search_machine_knowledge";
+  arguments: SearchInput;
+};
+
+type SearchResult = {
+  search_status: "found" | "no_match" | "ambiguous";
+  evidence: Evidence[];
+};
+
+async function handleToolCall(call: ToolCall, socket: LiveSocket) {
+  const result = await searchMachineKnowledge(call.arguments);
+  socket.send({
+    toolResponse: {
+      functionResponses: [{
+        id: call.id,
+        name: call.name,
+        response: result
+      }]
+    }
+  });
+}</code></pre>
+      <p>
+        This is pseudocode, not a production SDK snippet. The exact message
+        names depend on the Gemini client you choose.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>What should happen when an interruption message arrives while audio is playing?</p>
+      <div id="quiz">
+        <button data-answer="wrong">Ignore it and keep playing the old answer</button>
+        <button data-answer="correct">Cancel the current playback and clear queued audio</button>
+        <button data-answer="wrong">Close the WebSocket and create a new retrieval store</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Code exercise</h2>
+      <p>
+        Write pseudocode for <code>handleIncomingMessage(message)</code> with
+        four branches:
+      </p>
+      <ol>
+        <li>Streamed model audio.</li>
+        <li>A <code>search_machine_knowledge</code> tool call.</li>
+        <li>An interruption.</li>
+        <li>A session-ending message.</li>
+      </ol>
+      <p>
+        For each branch, name the function it calls and whether it sends a
+        message back to Live.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket">
+        Gemini Live API WebSocket quickstart
+      </a>
+      and
+      <a href="https://ai.google.dev/gemini-api/docs/live-tools">Live API tools</a>.
+      Ask follow-up questions if any message branch is unclear.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: interruption means the worker has taken the turn back."
+          : "Try again: preserve the session, but stop stale audio immediately.";
+      });
+    });
+  </script>
+</body>
+</html>

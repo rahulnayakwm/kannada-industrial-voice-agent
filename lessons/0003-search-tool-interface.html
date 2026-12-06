@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 3: The search tool interface</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Lesson 03 · Kannada industrial voice agent</p>
+    <h1>Give the Live model one deep retrieval tool</h1>
+    <p class="lead">
+      The model should not know whether knowledge comes from File Search, a
+      vector database, or a future WhatsApp index. That complexity belongs
+      behind a small interface.
+    </p>
+
+    <section class="card">
+      <h2>The seam</h2>
+      <p>
+        A good tool interface describes the worker's intent, not your storage
+        technology:
+      </p>
+      <pre><code>search_machine_knowledge(
+  question,
+  machine_model?,
+  component?,
+  error_code?,
+  event_date?
+) → evidence[]</code></pre>
+      <p>
+        The Live session only needs to know how to call this tool. The
+        implementation can change from File Search to custom embeddings without
+        changing the voice loop.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Input contract</h2>
+      <ul>
+        <li><strong>question:</strong> the worker's troubleshooting intent.</li>
+        <li><strong>machine_model:</strong> the model if known; otherwise omit it.</li>
+        <li><strong>component:</strong> the part involved if known.</li>
+        <li><strong>error_code:</strong> the exact code if one was spoken.</li>
+        <li><strong>event_date:</strong> use only when time changes relevance.</li>
+      </ul>
+      <p>
+        Unknown values should be omitted, not filled with arbitrary strings such
+        as “Null.” This lets the retrieval module decide how to search broadly.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Output contract</h2>
+      <p>Return compact, traceable evidence rather than a finished answer:</p>
+      <pre><code>{
+  "evidence": [
+    {
+      "text": "Check conveyor sensor alignment...",
+      "source": "CG manual",
+      "location": "Section 4.2",
+      "relevance": 0.91
+    }
+  ],
+  "search_status": "found"
+}</code></pre>
+      <p>
+        Useful statuses include <code>found</code>, <code>no_match</code>, and
+        <code>ambiguous</code>. The model can then explain, clarify, or
+        escalate instead of guessing.
+    </section>
+
+    <section class="card">
+      <h2>Retrieval practice</h2>
+      <p>
+        Which interface is deeper and safer for the Live model?
+      </p>
+      <div id="quiz">
+        <button data-answer="wrong">call_file_search_store(store_id, chunk_size, embedding_model, query)</button>
+        <button data-answer="correct">search_machine_knowledge(question, machine_model?, component?, error_code?) → evidence[]</button>
+        <button data-answer="wrong">return_final_answer_and_hide_all_sources(question, answer_style, voice)</button>
+      </div>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>One-minute exercise</h2>
+      <p>
+        Design the input for this question:
+        “CG machine output rejection increased after yesterday’s maintenance.
+        What should I inspect first?”
+      </p>
+      <p>
+        List the fields you would send, the fields you would omit, and the
+        three pieces of information a useful evidence result must contain.
+      </p>
+    </section>
+
+    <p class="source">
+      Primary source:
+      <a href="https://ai.google.dev/gemini-api/docs/live-tools">Gemini Live API tools</a>.
+      The interface design is a project recommendation built on the documented
+      function-calling flow.
+    </p>
+  </main>
+  <script>
+    const feedback = document.querySelector("#feedback");
+    document.querySelectorAll("#quiz button").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("#quiz button").forEach((item) => {
+          item.classList.remove("correct", "wrong");
+        });
+        const correct = button.dataset.answer === "correct";
+        button.classList.add(correct ? "correct" : "wrong");
+        feedback.textContent = correct
+          ? "Correct: the model sees intent and context, not retrieval implementation details."
+          : "Try again: hide storage details and return evidence with traceable sources.";
+      });
+    });
+  </script>
+</body>
+</html>
