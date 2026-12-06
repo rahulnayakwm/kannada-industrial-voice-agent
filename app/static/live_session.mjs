@@ -67,17 +67,20 @@ export class LiveSessionController {
     this.microphoneStream = null;
     this.microphoneSource = null;
     this.microphoneProcessor = null;
+    this.microphoneMonitor = null;
     this.playbackCursor = 0;
     this.playbackSources = new Set();
     this.reconnectsUsed = 0;
     this.sessionToken = null;
     this.reconnectTimer = null;
     this.closedByUser = false;
+    this.setupComplete = false;
   }
 
   async connect(sessionToken, { isReconnect = false } = {}) {
     this.sessionToken = sessionToken;
     this.closedByUser = false;
+    this.setupComplete = false;
     if (!isReconnect) this.reconnectsUsed = 0;
     this.onStatus("connecting");
     try {
@@ -108,7 +111,6 @@ export class LiveSessionController {
   }
 
   async handleOpen() {
-    await this.startMicrophone();
     this.socket.send(JSON.stringify({
       setup: {
         model: `models/${this.model}`,
@@ -124,7 +126,6 @@ export class LiveSessionController {
         },
       },
     }));
-    this.onStatus("connected");
   }
 
   async startMicrophone() {
@@ -135,7 +136,10 @@ export class LiveSessionController {
     );
     this.microphoneProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
     this.microphoneProcessor.onaudioprocess = (event) => {
-      if (this.socket?.readyState !== this.WebSocketImpl.OPEN) return;
+      if (
+        !this.setupComplete
+        || this.socket?.readyState !== this.WebSocketImpl.OPEN
+      ) return;
       const input = resampleTo16k(
         event.inputBuffer.getChannelData(0),
         this.audioContext.sampleRate,
@@ -150,11 +154,21 @@ export class LiveSessionController {
       }));
     };
     this.microphoneSource.connect(this.microphoneProcessor);
-    this.microphoneProcessor.connect(this.audioContext.destination);
+    this.microphoneMonitor = this.audioContext.createGain();
+    this.microphoneMonitor.gain.value = 0;
+    this.microphoneProcessor.connect(this.microphoneMonitor);
+    this.microphoneMonitor.connect(this.audioContext.destination);
   }
 
   handleMessage(rawMessage) {
     const message = JSON.parse(rawMessage);
+    if (message.setupComplete) {
+      this.setupComplete = true;
+      this.startMicrophone()
+        .then(() => this.onStatus("connected"))
+        .catch((error) => this.handleStartupError(error));
+      return;
+    }
     const serverContent = message.serverContent;
     if (serverContent?.inputTranscription?.text) {
       this.onInputTranscript(serverContent.inputTranscription.text);
@@ -228,9 +242,11 @@ export class LiveSessionController {
   stopMicrophone() {
     this.microphoneProcessor?.disconnect();
     this.microphoneSource?.disconnect();
+    this.microphoneMonitor?.disconnect();
     this.microphoneStream?.getTracks().forEach((track) => track.stop());
     this.microphoneProcessor = null;
     this.microphoneSource = null;
+    this.microphoneMonitor = null;
     this.microphoneStream = null;
   }
 

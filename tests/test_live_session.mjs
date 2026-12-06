@@ -46,6 +46,10 @@ class FakeAudioContext {
     return { connect() {}, disconnect() {} };
   }
 
+  createGain() {
+    return { gain: { value: 1 }, connect() {}, disconnect() {} };
+  }
+
   createBuffer(_channels, length) {
     return {
       duration: length / 24000,
@@ -121,6 +125,7 @@ test("controller authorizes and configures the Live socket with the backend mode
 
   await controller.connect("session");
   FakeWebSocket.latest.onopen();
+  FakeWebSocket.latest.onmessage({ data: JSON.stringify({ setupComplete: {} }) });
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.deepEqual(states, ["connecting", "connected"]);
