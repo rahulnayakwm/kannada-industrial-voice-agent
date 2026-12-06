@@ -17,11 +17,12 @@ requests a short-lived Gemini Live token from a FastAPI backend, connects
 directly to Gemini Live over a WebSocket, streams microphone audio, and plays
 the model's streamed audio response.
 
-The prototype uses a small mocked retrieval adapter backed by two corpus
-sources supplied by the team: one user manual and one company monthly ticket
-summary. Manual guidance is authoritative; ticket-summary content is labeled
-historical and supplementary. The browser displays the evidence source and
-safe escalation state while the spoken answer remains concise.
+When Gemini requests machine knowledge, FastAPI uses the existing Google File
+Search store to perform semantic retrieval over two corpus sources supplied by
+the team: one user manual and one company monthly ticket summary. Manual
+guidance is authoritative; ticket-summary content is labeled historical and
+supplementary. The browser displays the retrieved evidence source and safe
+escalation state while the spoken answer remains concise.
 
 The project is maintained in Git and pushed to a public GitHub repository. Cloud
 deployment and demo recording are separate submission steps after the local
@@ -84,9 +85,12 @@ vertical slice is working and Google Cloud credits are available.
 - The first machine context is fixed or selected from a small in-memory list.
 - The Live session declares one retrieval function:
   `search_machine_knowledge`.
-- The prototype retrieval adapter is deterministic and local. It returns
-  bounded evidence with `found`, `no_match`, or `ambiguous` status, source
-  identity, source type, and source location.
+- The production/demo retrieval adapter calls the existing Google File Search
+  store for semantic retrieval outside the Live session. It returns bounded
+  evidence with `found`, `no_match`, or `ambiguous` status, source identity,
+  source type, source location, and File Search citation metadata.
+- A deterministic mock knowledge adapter remains available only as a test
+  double and local fallback; it is not the primary demo retrieval path.
 - The initial corpus consists of one user manual and one monthly company ticket
   summary. The actual document text is supplied through local configuration or
   fixture data and is not uploaded to the public repository if confidential.
@@ -97,9 +101,9 @@ vertical slice is working and Google Cloud credits are available.
   controls, create tickets, update tickets, or perform CMMS writes.
 - The first implementation may use a controlled demo session token rather than
   full workforce identity.
-- Retrieval remains mocked until Google Cloud credits and the deployment
-  environment are available. Real File Search, Google ADK orchestration, and
-  cloud CMMS integration are follow-up upgrades.
+- The existing File Search store is used for the demo when its credentials are
+  configured. Google ADK orchestration and cloud CMMS integration remain
+  follow-up upgrades.
 - The public repository is Git-managed. Secrets are supplied through
   environment variables and excluded from version control.
 - Deployment and recording are intentionally deferred until the local
@@ -115,8 +119,10 @@ vertical slice is working and Google Cloud credits are available.
   clarification behavior, and conflict or unsafe escalation.
 - A small FastAPI HTTP contract test verifies authorized token issuance,
   denied requests, and non-disclosure of the long-lived credential.
-- Tests use fake collaborators and do not call Gemini, File Search, Google
-  ADK, or a cloud CMMS service.
+- The session and contract tests use fake collaborators and do not call
+  external services. A small adapter contract test verifies normalization of
+  representative File Search results; live File Search verification is a
+  separate opt-in smoke check.
 - Assertions check user-visible behavior and traceable evidence fields, not
   SDK internals, private helper calls, or exact prompt wording.
 - The initial acceptance walkthrough covers three fixed scenarios: grounded
