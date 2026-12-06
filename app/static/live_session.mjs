@@ -69,15 +69,16 @@ export class LiveSessionController {
     this.microphoneProcessor = null;
     this.playbackCursor = 0;
     this.playbackSources = new Set();
-    this.reconnectAttempted = false;
+    this.reconnectsUsed = 0;
     this.sessionToken = null;
     this.reconnectTimer = null;
     this.closedByUser = false;
   }
 
-  async connect(sessionToken) {
+  async connect(sessionToken, { isReconnect = false } = {}) {
     this.sessionToken = sessionToken;
     this.closedByUser = false;
+    if (!isReconnect) this.reconnectsUsed = 0;
     this.onStatus("connecting");
     try {
       const response = await this.fetchImpl("/api/live/token", {
@@ -88,7 +89,8 @@ export class LiveSessionController {
         throw new Error("Unable to authorize the Live session");
       }
 
-      const { token } = await response.json();
+      const { token, model } = await response.json();
+      this.model = model;
       this.socket = new this.WebSocketImpl(
         `${LIVE_WS_ENDPOINT}?access_token=${encodeURIComponent(token)}`,
       );
@@ -106,11 +108,10 @@ export class LiveSessionController {
   }
 
   async handleOpen() {
-    this.reconnectAttempted = false;
     await this.startMicrophone();
     this.socket.send(JSON.stringify({
       setup: {
-        model: "models/gemini-2.5-flash-native-audio-preview-09-2025",
+        model: `models/${this.model}`,
         generationConfig: { responseModalities: ["AUDIO"] },
         systemInstruction: {
           parts: [{
@@ -205,14 +206,14 @@ export class LiveSessionController {
   handleClose() {
     this.resetAudio();
     if (this.closedByUser) return;
-    if (this.reconnectAttempted || !this.sessionToken) {
+    if (this.reconnectsUsed >= 1 || !this.sessionToken) {
       this.onStatus("failed");
       return;
     }
-    this.reconnectAttempted = true;
+    this.reconnectsUsed += 1;
     this.onStatus("reconnecting");
     this.reconnectTimer = setTimeout(() => {
-      this.connect(this.sessionToken).catch(() => {});
+      this.connect(this.sessionToken, { isReconnect: true }).catch(() => {});
     }, 1000);
   }
 

@@ -6,8 +6,72 @@ import {
   bytesToBase64,
   findAudioParts,
   float32ToPcm16,
+  LiveSessionController,
   resampleTo16k,
 } from "../app/static/live_session.mjs";
+
+class FakeWebSocket {
+  static OPEN = 1;
+  static latest = null;
+
+  constructor(url) {
+    this.url = url;
+    this.readyState = FakeWebSocket.OPEN;
+    this.sent = [];
+    FakeWebSocket.latest = this;
+  }
+
+  send(message) {
+    this.sent.push(JSON.parse(message));
+  }
+
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+}
+
+class FakeAudioContext {
+  constructor() {
+    this.sampleRate = 48000;
+    this.currentTime = 0;
+    this.destination = {};
+  }
+
+  createMediaStreamSource() {
+    return { connect() {}, disconnect() {} };
+  }
+
+  createScriptProcessor() {
+    return { connect() {}, disconnect() {} };
+  }
+
+  createBuffer(_channels, length) {
+    return {
+      duration: length / 24000,
+      getChannelData: () => new Float32Array(length),
+    };
+  }
+
+  createBufferSource() {
+    return {
+      connect() {},
+      start() {},
+      stop() {
+        this.stopped = true;
+      },
+      disconnect() {},
+    };
+  }
+
+  close() {}
+}
+
+const fakeMediaDevices = {
+  async getUserMedia() {
+    return { getTracks: () => [{ stop() {} }] };
+  },
+};
 
 test("audio helpers preserve PCM bytes through base64 encoding", () => {
   const bytes = new Uint8Array([0, 1, 127, 255]);
@@ -38,4 +102,52 @@ test("audio parts are selected from streamed model turns", () => {
     },
   };
   assert.deepEqual(findAudioParts(message), ["AQI="]);
+});
+
+test("controller authorizes and configures the Live socket with the backend model", async () => {
+  const states = [];
+  const controller = new LiveSessionController({
+    WebSocketImpl: FakeWebSocket,
+    AudioContextImpl: FakeAudioContext,
+    mediaDevices: fakeMediaDevices,
+    fetchImpl: async () => ({
+      ok: true,
+      async json() {
+        return { token: "short-lived", model: "gemini-live-test" };
+      },
+    }),
+    onStatus: (status) => states.push(status),
+  });
+
+  await controller.connect("session");
+  FakeWebSocket.latest.onopen();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(states, ["connecting", "connected"]);
+  assert.equal(
+    FakeWebSocket.latest.sent[0].setup.model,
+    "models/gemini-live-test",
+  );
+});
+
+test("interrupted messages stop playback and do not queue stale audio", () => {
+  const controller = new LiveSessionController({
+    AudioContextImpl: FakeAudioContext,
+    mediaDevices: fakeMediaDevices,
+  });
+  controller.audioContext = new FakeAudioContext();
+  controller.queuePlayback(new Uint8Array([0, 0, 0, 0]));
+  const source = [...controller.playbackSources][0];
+
+  controller.handleMessage(JSON.stringify({
+    serverContent: {
+      interrupted: true,
+      modelTurn: {
+        parts: [{ inlineData: { mimeType: "audio/pcm", data: "AAAA" } }],
+      },
+    },
+  }));
+
+  assert.equal(source.stopped, true);
+  assert.equal(controller.playbackSources.size, 0);
 });

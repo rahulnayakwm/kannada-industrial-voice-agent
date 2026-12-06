@@ -8,6 +8,7 @@ class FakeTokenIssuer:
         return {
             "token": "ephemeral-live-token",
             "expires_at": "2026-11-24T13:42:08+05:30",
+            "model": "gemini-2.5-flash-native-audio-preview-09-2025",
         }
 
 
@@ -29,6 +30,7 @@ def test_authorized_request_returns_only_ephemeral_token_metadata(monkeypatch):
     assert response.json() == {
         "token": "ephemeral-live-token",
         "expires_at": "2026-11-24T13:42:08+05:30",
+        "model": "gemini-2.5-flash-native-audio-preview-09-2025",
     }
 
 

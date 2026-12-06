@@ -41,6 +41,7 @@ class GeminiTokenIssuer:
         return {
             "token": token.name,
             "expires_at": expires_at.isoformat(),
+            "model": self._model,
         }
 
 

@@ -15,6 +15,7 @@ from app.token_service import TokenIssuer, build_token_issuer
 class LiveTokenResponse(BaseModel):
     token: str
     expires_at: str
+    model: str
 
 
 def create_app(token_issuer: TokenIssuer | None = None) -> FastAPI:
