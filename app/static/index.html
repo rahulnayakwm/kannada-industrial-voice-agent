@@ -42,6 +42,9 @@
     const connect = document.querySelector("#connect");
     const sessionToken = document.querySelector("#session-token");
     const transcript = document.querySelector("#transcript");
+    const evidence = document.createElement("div");
+    evidence.className = "source";
+    document.querySelector(".card").append(evidence);
     const labels = {
       connecting: "Connecting…",
       connected: "Connected — speak in Kannada or Kannada-English.",
@@ -58,6 +61,13 @@
       },
       onOutputTranscript: (value) => {
         transcript.textContent += `\nAgent: ${value}`;
+      },
+      onEvidence: (result) => {
+        evidence.textContent = result.evidence?.length
+          ? result.evidence.map((item) =>
+            `${item.source_name} (${item.location})`
+          ).join("\n")
+          : `Knowledge status: ${result.status}`;
       },
       onError: (error) => {
         status.textContent = error.message;

@@ -52,6 +52,7 @@ export class LiveSessionController {
     onStatus = () => {},
     onInputTranscript = () => {},
     onOutputTranscript = () => {},
+    onEvidence = () => {},
     onError = () => {},
   } = {}) {
     this.WebSocketImpl = WebSocketImpl;
@@ -61,6 +62,7 @@ export class LiveSessionController {
     this.onStatus = onStatus;
     this.onInputTranscript = onInputTranscript;
     this.onOutputTranscript = onOutputTranscript;
+    this.onEvidence = onEvidence;
     this.onError = onError;
     this.socket = null;
     this.audioContext = null;
@@ -129,6 +131,28 @@ export class LiveSessionController {
       setup: {
         model: `models/${this.model}`,
         generationConfig: { responseModalities: ["AUDIO"] },
+        tools: [{
+          functionDeclarations: [{
+            name: "search_machine_knowledge",
+            description: "Search the approved machine manual and historical ticket summary.",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                question: { type: "STRING", description: "The technician's maintenance question." },
+                machine_context: {
+                  type: "OBJECT",
+                  description: "Known machine details; omit unknown values.",
+                  properties: {
+                    machine_model: { type: "STRING" },
+                    component: { type: "STRING" },
+                    error_code: { type: "STRING" },
+                  },
+                },
+              },
+              required: ["question"],
+            },
+          }],
+        }],
         systemInstruction: {
           parts: [{
             text: [
@@ -189,10 +213,17 @@ export class LiveSessionController {
         .catch((error) => this.handleStartupError(error));
       return;
     }
+    if (message.toolCall?.functionCalls) {
+      for (const call of message.toolCall.functionCalls) {
+        this.handleToolCall(call).catch((error) => this.onError(error));
+      }
+      return;
+    }
     const serverContent = message.serverContent;
     if (serverContent?.inputTranscription?.text) {
       this.onInputTranscript(serverContent.inputTranscription.text);
     }
+
     if (serverContent?.outputTranscription?.text) {
       this.onOutputTranscript(serverContent.outputTranscription.text);
     }
@@ -203,6 +234,33 @@ export class LiveSessionController {
     for (const audio of findAudioParts(message)) {
       this.queuePlayback(base64ToBytes(audio));
     }
+  }
+
+  async handleToolCall(call) {
+    if (call.name !== "search_machine_knowledge") return;
+    const response = await this.fetchImpl("/api/knowledge/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Session-Token": this.sessionToken,
+      },
+      body: JSON.stringify({
+        question: call.args?.question ?? "",
+        machine_context: call.args?.machine_context ?? {},
+      }),
+    });
+    if (!response.ok) throw new Error("Machine knowledge search failed");
+    const result = await response.json();
+    this.onEvidence(result);
+    this.socket.send(JSON.stringify({
+      toolResponse: {
+        functionResponses: [{
+          id: call.id,
+          name: call.name,
+          response: result,
+        }],
+      },
+    }));
   }
 
   queuePlayback(bytes) {

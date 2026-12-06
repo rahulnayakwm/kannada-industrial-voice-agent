@@ -135,6 +135,10 @@ test("controller authorizes and configures the Live socket with the backend mode
     FakeWebSocket.latest.sent[0].setup.model,
     "models/gemini-live-test",
   );
+  assert.equal(
+    FakeWebSocket.latest.sent[0].setup.tools[0].functionDeclarations[0].name,
+    "search_machine_knowledge",
+  );
 });
 
 test("interrupted messages stop playback and do not queue stale audio", () => {
@@ -157,4 +161,48 @@ test("interrupted messages stop playback and do not queue stale audio", () => {
 
   assert.equal(source.stopped, true);
   assert.equal(controller.playbackSources.size, 0);
+});
+
+test("tool calls are searched through FastAPI and correlated by call ID", async () => {
+  const sent = [];
+  const controller = new LiveSessionController({
+    AudioContextImpl: FakeAudioContext,
+    fetchImpl: async (url, options) => {
+      if (url === "/api/knowledge/search") {
+        assert.equal(options.headers["X-Session-Token"], "session");
+        return {
+          ok: true,
+          async json() {
+            return {
+              status: "found",
+              evidence: [{
+                source_name: "Machine Manual",
+                location: "page 4",
+              }],
+            };
+          },
+        };
+      }
+      return {
+        ok: true,
+        async json() {
+          return { token: "token", model: "model" };
+        },
+      };
+    },
+    onEvidence: (result) => assert.equal(result.status, "found"),
+  });
+  controller.sessionToken = "session";
+  controller.socket = { send: (message) => sent.push(JSON.parse(message)) };
+
+  await controller.handleToolCall({
+    id: "call-123",
+    name: "search_machine_knowledge",
+    args: { question: "What should I inspect first?" },
+  });
+
+  assert.equal(
+    sent[0].toolResponse.functionResponses[0].id,
+    "call-123",
+  );
 });
