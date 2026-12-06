@@ -163,6 +163,7 @@ export class LiveSessionController {
     }
     if (serverContent?.interrupted) {
       this.clearPlayback();
+      return;
     }
     for (const audio of findAudioParts(message)) {
       this.queuePlayback(base64ToBytes(audio));
@@ -202,7 +203,7 @@ export class LiveSessionController {
   }
 
   handleClose() {
-    this.stopMicrophone();
+    this.resetAudio();
     if (this.closedByUser) return;
     if (this.reconnectAttempted || !this.sessionToken) {
       this.onStatus("failed");
@@ -232,12 +233,18 @@ export class LiveSessionController {
     this.microphoneStream = null;
   }
 
+  resetAudio() {
+    this.clearPlayback();
+    this.stopMicrophone();
+    this.audioContext?.close();
+    this.audioContext = null;
+    this.playbackCursor = 0;
+  }
+
   close() {
     this.closedByUser = true;
     clearTimeout(this.reconnectTimer);
-    this.stopMicrophone();
+    this.resetAudio();
     this.socket?.close();
-    this.audioContext?.close();
-    this.audioContext = null;
   }
 }
