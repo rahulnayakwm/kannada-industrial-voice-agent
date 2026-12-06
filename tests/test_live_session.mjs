@@ -38,6 +38,8 @@ class FakeAudioContext {
     this.destination = {};
   }
 
+  async resume() {}
+
   createMediaStreamSource() {
     return { connect() {}, disconnect() {} };
   }

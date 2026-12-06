@@ -78,12 +78,19 @@ export class LiveSessionController {
   }
 
   async connect(sessionToken, { isReconnect = false } = {}) {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    if (this.socket?.readyState === this.WebSocketImpl.OPEN) {
+      this.closedByUser = true;
+      this.socket.close();
+    }
     this.sessionToken = sessionToken;
     this.closedByUser = false;
     this.setupComplete = false;
     if (!isReconnect) this.reconnectsUsed = 0;
     this.onStatus("connecting");
     try {
+      await this.prepareAudioContext();
       const response = await this.fetchImpl("/api/live/token", {
         method: "POST",
         headers: { "X-Session-Token": sessionToken },
@@ -94,15 +101,22 @@ export class LiveSessionController {
 
       const { token, model } = await response.json();
       this.model = model;
-      this.socket = new this.WebSocketImpl(
+      const socket = new this.WebSocketImpl(
         `${LIVE_WS_ENDPOINT}?access_token=${encodeURIComponent(token)}`,
       );
-      this.socket.onopen = () => {
+      this.socket = socket;
+      socket.onopen = () => {
         this.handleOpen().catch((error) => this.handleStartupError(error));
       };
-      this.socket.onmessage = (event) => this.handleMessage(event.data);
-      this.socket.onerror = () => this.handleSocketError();
-      this.socket.onclose = () => this.handleClose();
+      socket.onmessage = (event) => {
+        if (this.socket === socket) this.handleMessage(event.data);
+      };
+      socket.onerror = () => {
+        if (this.socket === socket) this.handleSocketError();
+      };
+      socket.onclose = () => {
+        if (this.socket === socket) this.handleClose();
+      };
     } catch (error) {
       this.onStatus("failed");
       this.onError(error);
@@ -119,6 +133,7 @@ export class LiveSessionController {
           parts: [{
             text: [
               "You are a concise Kannada industrial maintenance assistant.",
+              "Respond in Kannada when the worker speaks Kannada or Kannada-English.",
               "Answer only from retrieved machine evidence when tools are available.",
               "Never instruct the worker to execute unsafe or unapproved controls.",
             ].join(" "),
@@ -129,7 +144,7 @@ export class LiveSessionController {
   }
 
   async startMicrophone() {
-    this.audioContext = new this.AudioContextImpl();
+    await this.prepareAudioContext();
     this.microphoneStream = await this.mediaDevices.getUserMedia({ audio: true });
     this.microphoneSource = this.audioContext.createMediaStreamSource(
       this.microphoneStream,
@@ -158,6 +173,11 @@ export class LiveSessionController {
     this.microphoneMonitor.gain.value = 0;
     this.microphoneProcessor.connect(this.microphoneMonitor);
     this.microphoneMonitor.connect(this.audioContext.destination);
+  }
+
+  async prepareAudioContext() {
+    if (!this.audioContext) this.audioContext = new this.AudioContextImpl();
+    if (this.audioContext.resume) await this.audioContext.resume();
   }
 
   handleMessage(rawMessage) {
