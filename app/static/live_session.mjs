@@ -70,31 +70,44 @@ export class LiveSessionController {
     this.playbackCursor = 0;
     this.playbackSources = new Set();
     this.reconnectAttempted = false;
+    this.sessionToken = null;
+    this.reconnectTimer = null;
+    this.closedByUser = false;
   }
 
   async connect(sessionToken) {
+    this.sessionToken = sessionToken;
+    this.closedByUser = false;
     this.onStatus("connecting");
-    const response = await this.fetchImpl("/api/live/token", {
-      method: "POST",
-      headers: { "X-Session-Token": sessionToken },
-    });
-    if (!response.ok) {
-      throw new Error("Unable to authorize the Live session");
-    }
+    try {
+      const response = await this.fetchImpl("/api/live/token", {
+        method: "POST",
+        headers: { "X-Session-Token": sessionToken },
+      });
+      if (!response.ok) {
+        throw new Error("Unable to authorize the Live session");
+      }
 
-    const { token } = await response.json();
-    this.socket = new this.WebSocketImpl(
-      `${LIVE_WS_ENDPOINT}?access_token=${encodeURIComponent(token)}`,
-    );
-    this.socket.onopen = () => this.handleOpen();
-    this.socket.onmessage = (event) => this.handleMessage(event.data);
-    this.socket.onerror = () => this.handleSocketError();
-    this.socket.onclose = () => this.handleClose();
+      const { token } = await response.json();
+      this.socket = new this.WebSocketImpl(
+        `${LIVE_WS_ENDPOINT}?access_token=${encodeURIComponent(token)}`,
+      );
+      this.socket.onopen = () => {
+        this.handleOpen().catch((error) => this.handleStartupError(error));
+      };
+      this.socket.onmessage = (event) => this.handleMessage(event.data);
+      this.socket.onerror = () => this.handleSocketError();
+      this.socket.onclose = () => this.handleClose();
+    } catch (error) {
+      this.onStatus("failed");
+      this.onError(error);
+      throw error;
+    }
   }
 
   async handleOpen() {
     this.reconnectAttempted = false;
-    this.onStatus("connected");
+    await this.startMicrophone();
     this.socket.send(JSON.stringify({
       setup: {
         model: "models/gemini-2.5-flash-native-audio-preview-09-2025",
@@ -110,7 +123,7 @@ export class LiveSessionController {
         },
       },
     }));
-    await this.startMicrophone();
+    this.onStatus("connected");
   }
 
   async startMicrophone() {
@@ -190,12 +203,24 @@ export class LiveSessionController {
 
   handleClose() {
     this.stopMicrophone();
-    if (!this.reconnectAttempted) {
-      this.reconnectAttempted = true;
-      this.onStatus("reconnecting");
-    } else {
+    if (this.closedByUser) return;
+    if (this.reconnectAttempted || !this.sessionToken) {
       this.onStatus("failed");
+      return;
     }
+    this.reconnectAttempted = true;
+    this.onStatus("reconnecting");
+    this.reconnectTimer = setTimeout(() => {
+      this.connect(this.sessionToken).catch(() => {});
+    }, 1000);
+  }
+
+  handleStartupError(error) {
+    this.stopMicrophone();
+    this.closedByUser = true;
+    this.socket?.close();
+    this.onStatus("failed");
+    this.onError(error);
   }
 
   stopMicrophone() {
@@ -208,6 +233,8 @@ export class LiveSessionController {
   }
 
   close() {
+    this.closedByUser = true;
+    clearTimeout(this.reconnectTimer);
     this.stopMicrophone();
     this.socket?.close();
     this.audioContext?.close();
