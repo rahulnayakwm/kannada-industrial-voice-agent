@@ -5,11 +5,11 @@ Kannada or Kannada-English question, and hear streamed Gemini Live audio.
 
 **Blocked by:** 01: Secure Live session access
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The browser obtains the ephemeral token and opens a direct Gemini Live
+- [x] The browser obtains the ephemeral token and opens a direct Gemini Live
       WebSocket.
-- [ ] Microphone audio is sent using the agreed Live audio contract.
-- [ ] Streamed model audio is played as it arrives.
-- [ ] Connecting, connected, reconnecting, and failed states are visible.
-- [ ] An interruption clears queued audio without discarding the conversation.
+- [x] Microphone audio is sent using the agreed Live audio contract.
+- [x] Streamed model audio is played as it arrives.
+- [x] Connecting, connected, reconnecting, and failed states are visible.
+- [x] An interruption clears queued audio without discarding the conversation.

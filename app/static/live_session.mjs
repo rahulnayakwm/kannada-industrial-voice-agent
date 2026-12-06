@@ -1,0 +1,216 @@
+const LIVE_WS_ENDPOINT =
+  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+
+export function bytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export function base64ToBytes(value) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+export function float32ToPcm16(samples) {
+  const pcm = new Int16Array(samples.length);
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[index]));
+    pcm[index] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+  return new Uint8Array(pcm.buffer);
+}
+
+export function resampleTo16k(samples, inputSampleRate) {
+  if (inputSampleRate === 16000) return samples;
+  const ratio = inputSampleRate / 16000;
+  const outputLength = Math.floor(samples.length / ratio);
+  const output = new Float32Array(outputLength);
+  for (let outputIndex = 0; outputIndex < outputLength; outputIndex += 1) {
+    const sourceIndex = Math.floor(outputIndex * ratio);
+    output[outputIndex] = samples[sourceIndex];
+  }
+  return output;
+}
+
+export function findAudioParts(message) {
+  return (message.serverContent?.modelTurn?.parts ?? [])
+    .map((part) => part.inlineData)
+    .filter((inlineData) => inlineData?.mimeType?.startsWith("audio/pcm"))
+    .map((inlineData) => inlineData.data);
+}
+
+export class LiveSessionController {
+  constructor({
+    WebSocketImpl = WebSocket,
+    fetchImpl = fetch,
+    mediaDevices = navigator.mediaDevices,
+    AudioContextImpl = AudioContext,
+    onStatus = () => {},
+    onInputTranscript = () => {},
+    onOutputTranscript = () => {},
+    onError = () => {},
+  } = {}) {
+    this.WebSocketImpl = WebSocketImpl;
+    this.fetchImpl = fetchImpl;
+    this.mediaDevices = mediaDevices;
+    this.AudioContextImpl = AudioContextImpl;
+    this.onStatus = onStatus;
+    this.onInputTranscript = onInputTranscript;
+    this.onOutputTranscript = onOutputTranscript;
+    this.onError = onError;
+    this.socket = null;
+    this.audioContext = null;
+    this.microphoneStream = null;
+    this.microphoneSource = null;
+    this.microphoneProcessor = null;
+    this.playbackCursor = 0;
+    this.playbackSources = new Set();
+    this.reconnectAttempted = false;
+  }
+
+  async connect(sessionToken) {
+    this.onStatus("connecting");
+    const response = await this.fetchImpl("/api/live/token", {
+      method: "POST",
+      headers: { "X-Session-Token": sessionToken },
+    });
+    if (!response.ok) {
+      throw new Error("Unable to authorize the Live session");
+    }
+
+    const { token } = await response.json();
+    this.socket = new this.WebSocketImpl(
+      `${LIVE_WS_ENDPOINT}?access_token=${encodeURIComponent(token)}`,
+    );
+    this.socket.onopen = () => this.handleOpen();
+    this.socket.onmessage = (event) => this.handleMessage(event.data);
+    this.socket.onerror = () => this.handleSocketError();
+    this.socket.onclose = () => this.handleClose();
+  }
+
+  async handleOpen() {
+    this.reconnectAttempted = false;
+    this.onStatus("connected");
+    this.socket.send(JSON.stringify({
+      setup: {
+        model: "models/gemini-2.5-flash-native-audio-preview-09-2025",
+        generationConfig: { responseModalities: ["AUDIO"] },
+        systemInstruction: {
+          parts: [{
+            text: [
+              "You are a concise Kannada industrial maintenance assistant.",
+              "Answer only from retrieved machine evidence when tools are available.",
+              "Never instruct the worker to execute unsafe or unapproved controls.",
+            ].join(" "),
+          }],
+        },
+      },
+    }));
+    await this.startMicrophone();
+  }
+
+  async startMicrophone() {
+    this.audioContext = new this.AudioContextImpl();
+    this.microphoneStream = await this.mediaDevices.getUserMedia({ audio: true });
+    this.microphoneSource = this.audioContext.createMediaStreamSource(
+      this.microphoneStream,
+    );
+    this.microphoneProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
+    this.microphoneProcessor.onaudioprocess = (event) => {
+      if (this.socket?.readyState !== this.WebSocketImpl.OPEN) return;
+      const input = resampleTo16k(
+        event.inputBuffer.getChannelData(0),
+        this.audioContext.sampleRate,
+      );
+      this.socket.send(JSON.stringify({
+        realtimeInput: {
+          audio: {
+            data: bytesToBase64(float32ToPcm16(input)),
+            mimeType: "audio/pcm;rate=16000",
+          },
+        },
+      }));
+    };
+    this.microphoneSource.connect(this.microphoneProcessor);
+    this.microphoneProcessor.connect(this.audioContext.destination);
+  }
+
+  handleMessage(rawMessage) {
+    const message = JSON.parse(rawMessage);
+    const serverContent = message.serverContent;
+    if (serverContent?.inputTranscription?.text) {
+      this.onInputTranscript(serverContent.inputTranscription.text);
+    }
+    if (serverContent?.outputTranscription?.text) {
+      this.onOutputTranscript(serverContent.outputTranscription.text);
+    }
+    if (serverContent?.interrupted) {
+      this.clearPlayback();
+    }
+    for (const audio of findAudioParts(message)) {
+      this.queuePlayback(base64ToBytes(audio));
+    }
+  }
+
+  queuePlayback(bytes) {
+    if (!this.audioContext) return;
+    const samples = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+    const buffer = this.audioContext.createBuffer(1, samples.length, 24000);
+    const channel = buffer.getChannelData(0);
+    for (let index = 0; index < samples.length; index += 1) {
+      channel[index] = samples[index] / 0x8000;
+    }
+    const source = this.audioContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.audioContext.destination);
+    this.playbackSources.add(source);
+    source.onended = () => this.playbackSources.delete(source);
+    const startAt = Math.max(this.audioContext.currentTime, this.playbackCursor);
+    source.start(startAt);
+    this.playbackCursor = startAt + buffer.duration;
+  }
+
+  clearPlayback() {
+    for (const source of this.playbackSources) {
+      source.stop();
+      source.disconnect();
+    }
+    this.playbackSources.clear();
+    this.playbackCursor = this.audioContext?.currentTime ?? 0;
+  }
+
+  handleSocketError() {
+    this.onStatus("failed");
+    this.onError(new Error("Gemini Live connection failed"));
+  }
+
+  handleClose() {
+    this.stopMicrophone();
+    if (!this.reconnectAttempted) {
+      this.reconnectAttempted = true;
+      this.onStatus("reconnecting");
+    } else {
+      this.onStatus("failed");
+    }
+  }
+
+  stopMicrophone() {
+    this.microphoneProcessor?.disconnect();
+    this.microphoneSource?.disconnect();
+    this.microphoneStream?.getTracks().forEach((track) => track.stop());
+    this.microphoneProcessor = null;
+    this.microphoneSource = null;
+    this.microphoneStream = null;
+  }
+
+  close() {
+    this.stopMicrophone();
+    this.socket?.close();
+    this.audioContext?.close();
+    this.audioContext = null;
+  }
+}

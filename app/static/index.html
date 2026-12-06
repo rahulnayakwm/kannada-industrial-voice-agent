@@ -14,6 +14,8 @@
     #status { color: #9fb3c8; }
     .source { border-left: 3px solid #26a269; margin-top: 20px; padding-left: 14px; }
     code { color: #a7e8c9; }
+    input { background: #101827; border: 1px solid #30445e; border-radius: 8px; color: inherit; margin: 8px 0; padding: 10px; width: 100%; }
+    #transcript { min-height: 3rem; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -28,27 +30,43 @@
       </label>
       <p><button id="connect">Connect to Gemini Live</button></p>
       <p id="status">Disconnected</p>
+      <p id="transcript" aria-live="polite"></p>
       <p class="source"><strong>Safety:</strong> Manual guidance is authoritative.
         Ticket summaries are historical evidence and never override the manual.</p>
     </div>
   </main>
-  <script>
+  <script type="module">
+    import { LiveSessionController } from "./live_session.mjs";
+
     const status = document.querySelector("#status");
     const connect = document.querySelector("#connect");
     const sessionToken = document.querySelector("#session-token");
+    const transcript = document.querySelector("#transcript");
+    const labels = {
+      connecting: "Connecting…",
+      connected: "Connected — speak in Kannada or Kannada-English.",
+      reconnecting: "Reconnecting…",
+      failed: "Connection failed",
+    };
+    const session = new LiveSessionController({
+      onStatus: (value) => {
+        status.textContent = labels[value] ?? value;
+        connect.disabled = value === "connecting" || value === "connected";
+      },
+      onInputTranscript: (value) => {
+        transcript.textContent = `You: ${value}`;
+      },
+      onOutputTranscript: (value) => {
+        transcript.textContent += `\nAgent: ${value}`;
+      },
+      onError: (error) => {
+        status.textContent = error.message;
+      },
+    });
 
     connect.addEventListener("click", async () => {
-      connect.disabled = true;
-      status.textContent = "Requesting secure Live token…";
       try {
-        const response = await fetch("/api/live/token", {
-          method: "POST",
-          headers: { "X-Session-Token": sessionToken.value },
-        });
-        if (!response.ok) throw new Error("Access denied");
-        const { token } = await response.json();
-        status.textContent = "Ephemeral token received. Ready for Live WebSocket.";
-        console.info("Token acquired:", token.slice(0, 12) + "…");
+        await session.connect(sessionToken.value);
       } catch (error) {
         status.textContent = error.message;
         connect.disabled = false;
